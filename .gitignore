@@ -1,0 +1,7 @@
+# 编译生成的二进制成品通过 GitHub Releases 分发，不进 Git 仓库
+release/
+
+# 系统垃圾文件
+.DS_Store
+Thumbs.db
+*.log
