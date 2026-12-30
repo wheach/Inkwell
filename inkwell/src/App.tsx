@@ -1,3 +1,4 @@
+import { useCloudSync } from './components/CloudSync';
 import { AlertCircle, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileViewer } from './components/FileViewer';
@@ -320,6 +321,26 @@ export function App() {
     [notify, settings.markdownOnlyInTree],
   );
 
+  const {panel: cloud, status: syncStatus, saved: syncAfterSave, synced} = useCloudSync({
+    root: workspaceRoot,
+    async onWorkspace(dir) {
+      setWorkspaceRoot(dir);
+      setSidebarOpen(true);
+      setSidebarTab('files');
+      await loadWorkspaceTree(dir);
+    },
+    documents: tabs.flatMap(t => t.path && !t.externalModified ? [[t.path, t.lastModifiedMs] as [string, number]] : []),
+    protectedPaths: tabs.flatMap(t => t.path && (t.isDirty || t.externalModified) ? [t.path] : []),
+    notify,
+    onChanged(paths) {
+      const key = (path: string) => path.replace(/\\/g, '/').toLowerCase();
+      const changed = new Set(paths.map(key));
+      setTabs(prev => prev.map(t => t.path && changed.has(key(t.path))
+        ? { ...t, externalModified: true } : t));
+      if (workspaceRoot) void loadWorkspaceTree(workspaceRoot);
+    },
+  });
+
   // Open a disk path in tabs (supports Markdown, Text/Code, Image, PDF, and Binary cards)
   const openFileByPath = useCallback(
     async (filePath: string, anchorAfterOpen?: string) => {
@@ -607,6 +628,7 @@ export function App() {
             : target.content;
         let finalContent = flushedContent;
         let migratedCount = 0;
+        let applyMigration = (content: string) => content;
 
         if (target.tempImagePaths.length > 0) {
           const migrated = await platform.migrateTempImages(
@@ -615,7 +637,8 @@ export function App() {
             settings.assetFolderRule,
           );
           if (migrated.length > 0) {
-            finalContent = rewriteMigratedImagePaths(finalContent, migrated);
+            applyMigration = content => rewriteMigratedImagePaths(content, migrated);
+            finalContent = applyMigration(finalContent);
             migratedCount = migrated.length;
           }
         }
@@ -624,22 +647,25 @@ export function App() {
         const nextTitle = getFileName(res.path);
 
         setTabs((prev) =>
-          prev.map((t) =>
-            t.id === tabId
-              ? {
-                  ...t,
-                  path: res.path,
-                  title: nextTitle,
-                  content: finalContent,
-                  savedContent: finalContent,
-                  isDirty: false,
-                  externalModified: false,
-                  lastModifiedMs: res.modifiedMs,
-                  tempImagePaths: [],
-                }
-              : t,
-          ),
+          prev.map((t) => {
+            if (t.id !== tabId) return t;
+            // The user may have kept typing during the asynchronous disk write.
+            const edited = t.content !== target.content && t.content !== flushedContent;
+            const content = edited ? applyMigration(t.content) : finalContent;
+            return {
+              ...t,
+              path: res.path,
+              title: nextTitle,
+              content,
+              savedContent: finalContent,
+              isDirty: content !== finalContent,
+              externalModified: false,
+              lastModifiedMs: res.modifiedMs,
+              tempImagePaths: t.tempImagePaths.filter(path => !target.tempImagePaths.includes(path)),
+            };
+          }),
         );
+        syncAfterSave(res.path);
         pushRecentFile(res.path);
 
         if (workspaceRoot) {
@@ -658,7 +684,7 @@ export function App() {
         return false;
       }
     },
-    [loadWorkspaceTree, notify, pushRecentFile, settings.assetFolderRule, workspaceRoot],
+    [loadWorkspaceTree, notify, pushRecentFile, settings.assetFolderRule, workspaceRoot, syncAfterSave],
   );
 
   // Auto-save timer for saved-path editable documents
@@ -666,6 +692,7 @@ export function App() {
     if (
       !settings.autoSave ||
       !activeTab ||
+      activeTab.externalModified ||
       !activeTab.isDirty ||
       !activeTab.path ||
       (activeTab.fileKind !== 'markdown' && activeTab.fileKind !== 'text')
@@ -997,6 +1024,7 @@ export function App() {
   return (
     <div className="ink-app">
       <TabBar
+        synced={synced}
         tabs={tabs}
         activeTabId={activeTab.id}
         activeFileKind={activeTab.fileKind}
@@ -1225,6 +1253,7 @@ export function App() {
       </div>
 
       <StatusBar
+        syncStatus={syncStatus}
         filePath={activeTab.path}
         fileKind={activeTab.fileKind}
         fileSize={activeTab.fileSize}
@@ -1248,6 +1277,7 @@ export function App() {
       />
 
       <SettingsModal
+        cloud={cloud}
         open={settingsOpen}
         settings={settings}
         onChange={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
@@ -1355,6 +1385,7 @@ export function App() {
                         `# ${getFileStem(fileName)}\n\n`,
                         'LF',
                       );
+                      syncAfterSave(targetPath);
                     } else {
                       await platform.createEntry(parentDir || '/demo-workspace', fileName, false);
                     }

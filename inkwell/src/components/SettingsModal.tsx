@@ -1,15 +1,18 @@
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { Cloud, SlidersHorizontal, X } from 'lucide-react';
 import type { InkwellSettings, ThemePreference } from '../types/inkwell';
 import { formatAssetFolderPreview } from '../utils/pathUtils';
 
 interface SettingsModalProps {
+  cloud: React.ReactNode;
   open: boolean;
   settings: InkwellSettings;
   onChange: (patch: Partial<InkwellSettings>) => void;
   onClose: () => void;
 }
 
-export function SettingsModal({ open, settings, onChange, onClose }: SettingsModalProps) {
+export function SettingsModal({ cloud, open, settings, onChange, onClose }: SettingsModalProps) {
+  const [sync, setSync] = useState(false);
   if (!open) return null;
 
   const isPresetRule =
@@ -23,7 +26,7 @@ export function SettingsModal({ open, settings, onChange, onClose }: SettingsMod
         if (e.key === 'Escape') onClose();
       }}
     >
-      <div className="ink-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="ink-modal ink-preferences" onClick={(e) => e.stopPropagation()}>
         <div className="ink-modal-header">
           <h2>偏好设置</h2>
           <button type="button" className="ink-icon-btn" onClick={onClose} title="关闭">
@@ -31,7 +34,18 @@ export function SettingsModal({ open, settings, onChange, onClose }: SettingsMod
           </button>
         </div>
 
-        <div className="ink-modal-body">
+        {cloud && (
+          <nav className="ink-pref-nav" aria-label="偏好设置分类">
+            <button aria-pressed={!sync} onClick={() => setSync(false)}>
+              <SlidersHorizontal size={15} /> 常规
+            </button>
+            <button aria-pressed={sync} onClick={() => setSync(true)}>
+              <Cloud size={16} /> 同步设置
+            </button>
+          </nav>
+        )}
+        <div className="ink-modal-body" key={sync ? 'sync' : 'general'}>
+          {sync && cloud ? cloud : <>
           <section className="ink-setting-group">
             <label className="ink-setting-label">外观主题</label>
             <div className="ink-segmented">
@@ -145,6 +159,7 @@ export function SettingsModal({ open, settings, onChange, onClose }: SettingsMod
               onChange={(e) => onChange({ autoSave: e.target.checked })}
             />
           </section>
+          </>}
         </div>
 
         <div className="ink-modal-footer">

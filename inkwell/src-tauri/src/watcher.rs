@@ -43,6 +43,14 @@ pub fn normalize_display_path(path: &Path) -> String {
 }
 
 impl WatcherState {
+    pub fn is_workspace(&self, path: &Path) -> bool {
+        let canonical = normalize_key(path);
+        self.workspace_root
+            .lock()
+            .map(|root| root.as_ref() == Some(&canonical))
+            .unwrap_or(false)
+    }
+
     /// Marks a path as just written by Inkwell so external-change notifications ignore our own save.
     pub fn record_self_write(&self, path: &Path) {
         let key = normalize_key(path);

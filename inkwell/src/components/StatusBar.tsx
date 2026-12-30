@@ -1,8 +1,9 @@
-import { Code2, Copy, Eye, Moon, Sun } from 'lucide-react';
+import { Cloud, Code2, Copy, Eye, Moon, Sun } from 'lucide-react';
 import type { DocumentStats, EditorMode, FileKind } from '../types/inkwell';
 import { formatFileSize } from '../utils/pathUtils';
 
 interface StatusBarProps {
+  syncStatus: string | null;
   filePath: string | null;
   fileKind: FileKind;
   fileSize?: number;
@@ -29,6 +30,7 @@ const KIND_LABELS: Record<FileKind, string> = {
 };
 
 export function StatusBar({
+  syncStatus,
   filePath,
   fileKind,
   fileSize,
@@ -73,6 +75,12 @@ export function StatusBar({
           </>
         )}
 
+        {syncStatus && (
+          <span className="ink-status-item" role="status" title="当前工作区云同步状态"
+            style={{flexShrink: 0, color: syncStatus.includes('失败') ? 'var(--ink-danger)' : undefined}}>
+            <Cloud size={13} /> {syncStatus}
+          </span>
+        )}
         {filePath && (
           <>
             <span className="ink-status-sep">·</span>
