@@ -3,6 +3,7 @@ mod image_service;
 mod models;
 mod security;
 mod watcher;
+mod sync;
 
 use models::{DocumentReadResult, FileTreeNode, ImageImportResult, MigratedImage, WriteResult};
 use std::path::PathBuf;
@@ -157,6 +158,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(WatcherState::default())
         .invoke_handler(tauri::generate_handler![
+            sync::sync_workspace,
             read_document,
             write_document_atomic,
             read_workspace_tree,

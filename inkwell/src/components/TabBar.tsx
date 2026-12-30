@@ -23,6 +23,7 @@ import { computeRelativePath, getFileName } from '../utils/pathUtils';
 import { ContextMenu } from './ContextMenu';
 
 interface TabBarProps {
+  synced: (path: string, version: number) => boolean;
   tabs: DocumentTab[];
   activeTabId: string;
   activeFileKind: FileKind;
@@ -57,7 +58,27 @@ interface TabBarProps {
   onOpenSettings: () => void;
 }
 
+export function TabIndicators({tab, synced}: {
+  tab: Pick<DocumentTab, 'path' | 'isDirty' | 'externalModified' | 'lastModifiedMs'>;
+  synced: TabBarProps['synced'];
+}) {
+  const confirmed = tab.path && !tab.isDirty && !tab.externalModified &&
+    synced(tab.path, tab.lastModifiedMs);
+  const label = confirmed ? '已同步 · 与上次云端记录一致'
+    : tab.isDirty ? '未同步 · 请先保存修改'
+    : tab.externalModified ? '未确认同步 · 磁盘文件已变化'
+    : !tab.path ? '未同步 · 尚未保存到文件夹' : '未同步 · 当前版本尚未确认';
+  return (
+    <span className="ink-tab-indicators">
+      {tab.isDirty && <span className="ink-tab-dirty" role="img" aria-label="未保存" title="未保存" />}
+      <span role="img" className={'ink-tab-sync' + (confirmed ? ' is-synced' : '')}
+        aria-label={confirmed ? '已同步' : '未同步'} title={label} />
+    </span>
+  );
+}
+
 export function TabBar({
+  synced,
   tabs,
   activeTabId,
   activeFileKind,
@@ -273,7 +294,7 @@ export function TabBar({
               }}
             >
               <span className="ink-tab-title">{tab.title}</span>
-              {tab.isDirty && <span className="ink-tab-dirty" title="有未保存更改" />}
+              <TabIndicators tab={tab} synced={synced} />
               <button
                 type="button"
                 className="ink-tab-close"
